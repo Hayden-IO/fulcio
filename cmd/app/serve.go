@@ -38,7 +38,6 @@ import (
 	v1 "github.com/sigstore/protobuf-specs/gen/pb-go/common/v1"
 	"github.com/sigstore/sigstore/pkg/signature"
 
-	"chainguard.dev/go-grpc-kit/pkg/duplex"
 	grpcmw "github.com/grpc-ecosystem/go-grpc-middleware"
 	grpc_zap "github.com/grpc-ecosystem/go-grpc-middleware/logging/zap"
 	grpc_prometheus "github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus"
@@ -73,6 +72,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	_ "google.golang.org/grpc/encoding/gzip" // accept gzip-compressed gRPC requests
 	health "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/keepalive"
 )
@@ -609,6 +609,18 @@ func duplexHealthz(_ context.Context, mux *runtime.ServeMux, endpoint string, op
 	return nil
 }
 
+// duplexHandler sends gRPC requests to grpcServer and all others to the REST
+// gateway.
+func duplexHandler(grpcServer, gateway http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor == 2 && strings.Contains(r.Header.Get("Content-Type"), "application/grpc") {
+			grpcServer.ServeHTTP(w, r)
+			return
+		}
+		gateway.ServeHTTP(w, r)
+	})
+}
+
 func StartDuplexServer(ctx context.Context, cfg *config.FulcioConfig, ctClient *ctl.Client, baseca certauth.CertificateAuthority, algorithmRegistry *signature.AlgorithmRegistryConfig, host string, port, metricsPort int, ip identity.IssuerPool) error {
 	logger, opts := log.SetupGRPCLogging()
 
@@ -644,13 +656,10 @@ func StartDuplexServer(ctx context.Context, cfg *config.FulcioConfig, ctClient *
 		loopbackCreds = credentials.NewTLS(&tls.Config{InsecureSkipVerify: true})
 	}
 
-	d := duplex.New(
-		port,
-		grpc.WithTransportCredentials(loopbackCreds),
+	grpcServer := grpc.NewServer(
 		grpc.KeepaliveParams(keepalive.ServerParameters{
 			MaxConnectionIdle: viper.GetDuration("idle-connection-timeout"),
 		}),
-		runtime.WithMetadata(extractOIDCTokenFromAuthHeader),
 		grpc.UnaryInterceptor(grpcmw.ChainUnaryServer(
 			grpc_recovery.UnaryServerInterceptor(grpc_recovery.WithRecoveryHandlerContext(panicRecoveryHandler)), // recovers from per-transaction panics elegantly, so put it first
 			middleware.UnaryRequestID(middleware.UseXRequestIDMetadataOption(true), middleware.XRequestMetadataLimitOption(128)),
@@ -659,37 +668,39 @@ func StartDuplexServer(ctx context.Context, cfg *config.FulcioConfig, ctClient *
 			grpcMetrics.UnaryServerInterceptor(),
 		)),
 		grpc.MaxRecvMsgSize(int(maxMsgSize)),
+	)
+	mux := runtime.NewServeMux(
+		runtime.WithMetadata(extractOIDCTokenFromAuthHeader),
 		runtime.WithForwardResponseOption(setResponseCodeModifier),
 	)
+	loopback := fmt.Sprintf("localhost:%d", port)
+	loopbackOpts := []grpc.DialOption{grpc.WithTransportCredentials(loopbackCreds)}
 
 	// GRPC server
 	grpcCAServer := server.NewGRPCCAServer(ctClient, baseca, algorithmRegistry, ip)
-	protobuf.RegisterCAServer(d.Server, grpcCAServer)
-	if err := d.RegisterHandler(ctx, protobuf.RegisterCAHandlerFromEndpoint); err != nil {
+	protobuf.RegisterCAServer(grpcServer, grpcCAServer)
+	if err := protobuf.RegisterCAHandlerFromEndpoint(ctx, mux, loopback, loopbackOpts); err != nil {
 		return fmt.Errorf("registering grpc ca handler: %w", err)
 	}
 
 	// Legacy server
 	legacyGRPCCAServer := server.NewLegacyGRPCCAServer(grpcCAServer)
-	legacy.RegisterCAServer(d.Server, legacyGRPCCAServer)
-	if err := d.RegisterHandler(ctx, legacy.RegisterCAHandlerFromEndpoint); err != nil {
+	legacy.RegisterCAServer(grpcServer, legacyGRPCCAServer)
+	if err := legacy.RegisterCAHandlerFromEndpoint(ctx, mux, loopback, loopbackOpts); err != nil {
 		return fmt.Errorf("registering legacy grpc ca handler: %w", err)
 	}
 
 	// Healthz
-	health.RegisterHealthServer(d.Server, grpcCAServer)
-	if err := d.RegisterHandler(ctx, duplexHealthz); err != nil {
+	health.RegisterHealthServer(grpcServer, grpcCAServer)
+	if err := duplexHealthz(ctx, mux, loopback, loopbackOpts); err != nil {
 		return fmt.Errorf("registering healthz endpoint: %w", err)
 	}
 
 	// Prometheus
 	// InitializeMetrics must be called after all services are registered.
 	prometheus.MustRegister(grpcMetrics)
-	grpcMetrics.InitializeMetrics(d.Server)
+	grpcMetrics.InitializeMetrics(grpcServer)
 
-	// Serve /metrics from the default registry instead of go-grpc-kit's
-	// RegisterListenAndServeMetrics, which registers a conflicting grpc_server_*
-	// collector on the default registry.
 	metricsServer := &http.Server{
 		Addr:              fmt.Sprintf(":%d", metricsPort),
 		Handler:           promhttp.Handler(),
@@ -712,8 +723,19 @@ func StartDuplexServer(ctx context.Context, cfg *config.FulcioConfig, ctClient *
 		lis = tls.NewListener(lis, policy.ServerConfig(cert, tlspolicy.ALPNProtocols))
 		logger.Info("Duplex server TLS enabled")
 	}
+
+	// Accept HTTP/2 without TLS (h2c) as well as HTTP/1, so that gRPC works on
+	// a cleartext listener.
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+	duplexServer := &http.Server{
+		Handler:           duplexHandler(grpcServer, mux),
+		ReadHeaderTimeout: 10 * time.Second,
+		Protocols:         protocols,
+	}
 	logger.Info("Starting duplex server...")
-	if err := d.Serve(ctx, lis); err != nil {
+	if err := duplexServer.Serve(lis); err != nil {
 		return fmt.Errorf("duplex server: %w", err)
 	}
 	return nil

@@ -117,6 +117,17 @@ func TestDuplex(t *testing.T) {
 		grpcRootCert = strings.TrimSuffix(tb.Chains[0].Certificates[0], "\n")
 	})
 
+	t.Run("grpc with gzip", func(t *testing.T) {
+		conn, err := grpc.NewClient(fmt.Sprintf("localhost:%d", port), grpc.WithTransportCredentials(insecure.NewCredentials()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		if _, err := protobuf.NewCAClient(conn).GetTrustBundle(ctx, &protobuf.GetTrustBundleRequest{}, grpc.UseCompressor("gzip")); err != nil {
+			t.Fatalf("error getting trust bundle: %v", err)
+		}
+	})
+
 	t.Run("compare root certs", func(t *testing.T) {
 		if d := cmp.Diff(rootCert, grpcRootCert); d != "" {
 			t.Fatal(d)
