@@ -22,8 +22,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/asaskevich/govalidator"
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/sigstore/fulcio/internal/email"
 	"github.com/sigstore/fulcio/pkg/certificate"
 	"github.com/sigstore/fulcio/pkg/config"
 	"github.com/sigstore/fulcio/pkg/identity"
@@ -43,7 +43,7 @@ func PrincipalFromIDToken(ctx context.Context, token *oidc.IDToken) (identity.Pr
 		return nil, errors.New("username cannot contain ! character")
 	}
 
-	if govalidator.IsEmail(username) {
+	if email.IsValid(username) {
 		return nil, fmt.Errorf("uri subject should not be an email address")
 	}
 

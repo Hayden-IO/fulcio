@@ -20,8 +20,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/asaskevich/govalidator"
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/sigstore/fulcio/internal/email"
 	"github.com/sigstore/fulcio/pkg/certificate"
 	"github.com/sigstore/fulcio/pkg/config"
 	"github.com/sigstore/fulcio/pkg/identity"
@@ -50,7 +50,7 @@ func PrincipalFromIDToken(ctx context.Context, token *oidc.IDToken) (identity.Pr
 		return nil, errors.New("email_verified claim was false")
 	}
 
-	if !govalidator.IsEmail(emailAddress) {
+	if !email.IsValid(emailAddress) {
 		return nil, fmt.Errorf("email address is not valid")
 	}
 
