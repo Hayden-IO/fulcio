@@ -17,13 +17,13 @@ package oauthflow
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 	"unsafe"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/magiconair/properties/assert"
 )
 
 // reflect hack because "claims" field is unexported by oidc IDToken
@@ -77,12 +77,14 @@ func TestEmailFromIDToken(t *testing.T) {
 			idToken := &oidc.IDToken{}
 			updateIDToken(idToken, "claims", tt.inputClaims)
 			actualEmail, actualVerified, actualErr := EmailFromIDToken(idToken)
-			assert.Equal(t, actualEmail, tt.expectedEmail)
-			assert.Equal(t, actualVerified, tt.expectedVerified)
-			if actualErr != nil {
-				assert.Equal(t, actualErr.Error(), tt.expectedErr.Error())
-			} else {
-				assert.Equal(t, actualErr, tt.expectedErr)
+			if actualEmail != tt.expectedEmail {
+				t.Errorf("got email %q, want %q", actualEmail, tt.expectedEmail)
+			}
+			if actualVerified != tt.expectedVerified {
+				t.Errorf("got verified %t, want %t", actualVerified, tt.expectedVerified)
+			}
+			if fmt.Sprint(actualErr) != fmt.Sprint(tt.expectedErr) {
+				t.Errorf("got error %v, want %v", actualErr, tt.expectedErr)
 			}
 		})
 	}
