@@ -40,7 +40,6 @@ import (
 	"testing"
 	"time"
 
-	"chainguard.dev/sdk/uidp"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
@@ -1630,12 +1629,12 @@ func TestAPIWithChainguard(t *testing.T) {
 		t.Fatalf("config.Read() = %v", err)
 	}
 
-	group := uidp.NewUIDP("")
-	chainguardSubject := group.NewChild()
+	group := "ac8c7f5c0f1b4a7de02e4bb9a35fd6187b3c92f4"
+	chainguardSubject := group + "/9d1f7a3b5c2e4068"
 	claims := chainguardClaims{
 		Actor: map[string]string{
 			"iss": chainguardIssuer,
-			"sub": fmt.Sprintf("catalog-syncer:%s", group.String()),
+			"sub": fmt.Sprintf("catalog-syncer:%s", group),
 			"aud": "chainguard",
 		},
 		Internal: struct {
@@ -1650,7 +1649,7 @@ func TestAPIWithChainguard(t *testing.T) {
 		Issuer:   chainguardIssuer,
 		IssuedAt: jwt.NewNumericDate(time.Now()),
 		Expiry:   jwt.NewNumericDate(time.Now().Add(30 * time.Minute)),
-		Subject:  chainguardSubject.String(),
+		Subject:  chainguardSubject,
 		Audience: jwt.Audience{"sigstore"},
 	}).Claims(&claims).Serialize()
 	if err != nil {
@@ -1667,7 +1666,7 @@ func TestAPIWithChainguard(t *testing.T) {
 
 	client := protobuf.NewCAClient(conn)
 
-	pubBytes, proof := generateKeyAndProof(chainguardSubject.String(), t)
+	pubBytes, proof := generateKeyAndProof(chainguardSubject, t)
 
 	// Hit the API to have it sign our certificate.
 	resp, err := client.CreateSigningCertificate(ctx, &protobuf.CreateSigningCertificateRequest{
@@ -1689,7 +1688,7 @@ func TestAPIWithChainguard(t *testing.T) {
 		t.Fatalf("SigningCert() = %v", err)
 	}
 
-	leafCert := verifyResponse(resp, eca, chainguardIssuer, chainguardSubject.String(), t)
+	leafCert := verifyResponse(resp, eca, chainguardIssuer, chainguardSubject, t)
 
 	// Expect URI values
 	if len(leafCert.URIs) != 1 {

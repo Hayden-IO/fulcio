@@ -22,7 +22,6 @@ import (
 	"testing"
 	"unsafe"
 
-	"chainguard.dev/sdk/uidp"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/sigstore/fulcio/pkg/config"
 	"github.com/sigstore/fulcio/pkg/identity"
@@ -44,23 +43,23 @@ func TestIssuer(t *testing.T) {
 	})
 
 	t.Run("authenticate", func(t *testing.T) {
-		group := uidp.NewUIDP("")
-		id := group.NewChild()
+		group := "ac8c7f5c0f1b4a7de02e4bb9a35fd6187b3c92f4"
+		id := group + "/9d1f7a3b5c2e4068"
 
 		token := &oidc.IDToken{
 			Issuer:  "https://iss.example.com",
-			Subject: id.String(),
+			Subject: id,
 		}
 		claims, err := json.Marshal(map[string]any{
 			"iss": "https://iss.example.com",
-			"sub": id.String(),
+			"sub": id,
 
 			// Actor claims track the identity that was used to assume the
 			// Chainguard identity.  In this case, it is the Catalog Syncer
 			// service principal.
 			"act": map[string]string{
 				"iss": "https://iss.example.com/",
-				"sub": fmt.Sprintf("catalog-syncer:%s", group.String()),
+				"sub": fmt.Sprintf("catalog-syncer:%s", group),
 				"aud": "chainguard",
 			},
 			"internal": map[string]any{
@@ -80,7 +79,7 @@ func TestIssuer(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if principal.Name(ctx) != id.String() {
+		if principal.Name(ctx) != id {
 			t.Fatalf("got unexpected name %s", principal.Name(ctx))
 		}
 	})

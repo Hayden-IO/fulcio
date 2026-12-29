@@ -26,14 +26,13 @@ import (
 	"strings"
 	"testing"
 
-	"chainguard.dev/sdk/uidp"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/sigstore/fulcio/pkg/identity"
 )
 
 func TestJobPrincipalFromIDToken(t *testing.T) {
-	group := uidp.NewUIDP("")
-	id := group.NewChild()
+	group := "ac8c7f5c0f1b4a7de02e4bb9a35fd6187b3c92f4"
+	id := group + "/9d1f7a3b5c2e4068"
 
 	tests := map[string]struct {
 		Claims          map[string]any
@@ -44,13 +43,13 @@ func TestJobPrincipalFromIDToken(t *testing.T) {
 		`Service principal token`: {
 			Claims: map[string]any{
 				"iss": "https://issuer.enforce.dev",
-				"sub": id.String(),
+				"sub": id,
 				// Actor claims track the identity that was used to assume the
 				// Chainguard identity.  In this case, it is the Catalog Syncer
 				// service principal.
 				"act": map[string]string{
 					"iss": "https://iss.example.com/",
-					"sub": fmt.Sprintf("catalog-syncer:%s", group.String()),
+					"sub": fmt.Sprintf("catalog-syncer:%s", group),
 					"aud": "chainguard",
 				},
 				"internal": map[string]any{
@@ -59,11 +58,11 @@ func TestJobPrincipalFromIDToken(t *testing.T) {
 			},
 			ExpectPrincipal: workflowPrincipal{
 				issuer:  "https://issuer.enforce.dev",
-				subject: id.String(),
-				name:    id.String(),
+				subject: id,
+				name:    id,
 				actor: map[string]string{
 					"iss": "https://iss.example.com/",
-					"sub": fmt.Sprintf("catalog-syncer:%s", group.String()),
+					"sub": fmt.Sprintf("catalog-syncer:%s", group),
 					"aud": "chainguard",
 				},
 				servicePrincipal: "CATALOG_SYNCER",
@@ -73,7 +72,7 @@ func TestJobPrincipalFromIDToken(t *testing.T) {
 		`Human SSO token`: {
 			Claims: map[string]any{
 				"iss": "https://issuer.enforce.dev",
-				"sub": group.String(),
+				"sub": group,
 				// Actor claims track the identity that was used to assume the
 				// Chainguard identity.  In this case, it is the Catalog Syncer
 				// service principal.
@@ -85,8 +84,8 @@ func TestJobPrincipalFromIDToken(t *testing.T) {
 			},
 			ExpectPrincipal: workflowPrincipal{
 				issuer:  "https://issuer.enforce.dev",
-				subject: group.String(),
-				name:    group.String(),
+				subject: group,
+				name:    group,
 				actor: map[string]string{
 					"iss": "https://auth.chainguard.dev/",
 					"sub": "google-oauth2|1234567890",
@@ -98,7 +97,7 @@ func TestJobPrincipalFromIDToken(t *testing.T) {
 		`Human SSO token (with email)`: {
 			Claims: map[string]any{
 				"iss":            "https://issuer.enforce.dev",
-				"sub":            group.String(),
+				"sub":            group,
 				"email":          "jane@doe.dev",
 				"email_verified": true,
 				// Actor claims track the identity that was used to assume the
@@ -112,7 +111,7 @@ func TestJobPrincipalFromIDToken(t *testing.T) {
 			},
 			ExpectPrincipal: workflowPrincipal{
 				issuer:  "https://issuer.enforce.dev",
-				subject: group.String(),
+				subject: group,
 				name:    "jane@doe.dev",
 				actor: map[string]string{
 					"iss": "https://auth.chainguard.dev/",
@@ -162,8 +161,8 @@ func TestJobPrincipalFromIDToken(t *testing.T) {
 }
 
 func TestEmbed(t *testing.T) {
-	group := uidp.NewUIDP("")
-	id := group.NewChild()
+	group := "ac8c7f5c0f1b4a7de02e4bb9a35fd6187b3c92f4"
+	id := group + "/9d1f7a3b5c2e4068"
 
 	tests := map[string]struct {
 		Principal identity.Principal
@@ -173,24 +172,24 @@ func TestEmbed(t *testing.T) {
 		`Chainguard Service Principal`: {
 			Principal: &workflowPrincipal{
 				issuer:  "https://issuer.enforce.dev",
-				subject: id.String(),
+				subject: id,
 				actor: map[string]string{
 					"iss": "https://iss.example.com/",
-					"sub": fmt.Sprintf("catalog-syncer:%s", group.String()),
+					"sub": fmt.Sprintf("catalog-syncer:%s", group),
 					"aud": "chainguard",
 				},
 				servicePrincipal: "CATALOG_SYNCER",
 			},
 			WantErr: false,
 			WantFacts: map[string]func(x509.Certificate) error{
-				`Certificate SAN has correct value`:             factSanURIIs(fmt.Sprintf("https://issuer.enforce.dev/%s", id.String())),
+				`Certificate SAN has correct value`:             factSanURIIs(fmt.Sprintf("https://issuer.enforce.dev/%s", id)),
 				`Certificate has correct issuer (v2) extension`: factExtensionIs(asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 8}, "https://issuer.enforce.dev"),
 			},
 		},
 		`Chainguard Human SSO`: {
 			Principal: &workflowPrincipal{
 				issuer:  "https://issuer.enforce.dev",
-				subject: group.String(),
+				subject: group,
 				actor: map[string]string{
 					"iss": "https://auth.chainguard.dev/",
 					"sub": "google-oauth2|1234567890",
@@ -199,7 +198,7 @@ func TestEmbed(t *testing.T) {
 			},
 			WantErr: false,
 			WantFacts: map[string]func(x509.Certificate) error{
-				`Certificate SAN has correct value`:             factSanURIIs(fmt.Sprintf("https://issuer.enforce.dev/%s", group.String())),
+				`Certificate SAN has correct value`:             factSanURIIs(fmt.Sprintf("https://issuer.enforce.dev/%s", group)),
 				`Certificate has correct issuer (v2) extension`: factExtensionIs(asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 8}, "https://issuer.enforce.dev"),
 			},
 		},
