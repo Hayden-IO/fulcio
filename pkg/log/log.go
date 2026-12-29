@@ -23,7 +23,6 @@ import (
 	"github.com/grpc-ecosystem/go-grpc-middleware/logging/zap/ctxzap"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
-	"goa.design/goa/v3/grpc/middleware"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 )
@@ -71,7 +70,7 @@ func createCliLogger() *zap.SugaredLogger {
 type requestIDMetadataKeyType string
 
 const (
-	requestIDMetadataKey requestIDMetadataKeyType = middleware.RequestIDMetadataKey
+	requestIDMetadataKey requestIDMetadataKeyType = "x-request-id"
 )
 
 func ContextLogger(ctx context.Context) *zap.SugaredLogger {

@@ -38,7 +38,6 @@ require (
 	github.com/tink-crypto/tink-go/v2 v2.9.0
 	go.uber.org/zap v1.28.0
 	go.yaml.in/yaml/v3 v3.0.6
-	goa.design/goa/v3 v3.37.0
 	golang.org/x/crypto v0.60.0
 	google.golang.org/api v0.317.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20261110000943-09e21b237f2c

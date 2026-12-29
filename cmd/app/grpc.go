@@ -44,7 +44,6 @@ import (
 	"github.com/sigstore/fulcio/pkg/log"
 	"github.com/sigstore/fulcio/pkg/server"
 	"github.com/spf13/viper"
-	"goa.design/goa/v3/grpc/middleware"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	health "google.golang.org/grpc/health/grpc_health_v1"
@@ -180,7 +179,7 @@ func createGRPCServer(cfg *config.FulcioConfig, ctClient *ctl.Client, baseca ca.
 		grpc.UnaryInterceptor(
 			grpcmw.ChainUnaryServer(
 				grpc_recovery.UnaryServerInterceptor(grpc_recovery.WithRecoveryHandlerContext(panicRecoveryHandler)), // recovers from per-transaction panics elegantly, so put it first
-				middleware.UnaryRequestID(middleware.UseXRequestIDMetadataOption(true), middleware.XRequestMetadataLimitOption(128)),
+				unaryRequestID,
 				grpc_zap.UnaryServerInterceptor(logger, opts...),
 				PassFulcioConfigThruContext(cfg),
 				grpcMetrics.UnaryServerInterceptor(),
@@ -303,7 +302,7 @@ func createLegacyGRPCServer(cfg *config.FulcioConfig, unixDomainSocket string, v
 	myServer := grpc.NewServer(grpc.UnaryInterceptor(
 		grpcmw.ChainUnaryServer(
 			grpc_recovery.UnaryServerInterceptor(grpc_recovery.WithRecoveryHandlerContext(panicRecoveryHandler)), // recovers from per-transaction panics elegantly, so put it first
-			middleware.UnaryRequestID(middleware.UseXRequestIDMetadataOption(true), middleware.XRequestMetadataLimitOption(128)),
+			unaryRequestID,
 			grpc_zap.UnaryServerInterceptor(logger, opts...),
 			PassFulcioConfigThruContext(cfg),
 			grpcMetrics.UnaryServerInterceptor(),
